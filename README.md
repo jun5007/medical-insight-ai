@@ -1,0 +1,83 @@
+# Medical Insight AI
+
+**Tool-calling LLM demo that checks its own numbers** · 개인 프로젝트
+
+지역별 천식 의료이용 데이터를 자연어로 묻고 답하는 데모입니다. LLM은 정해진 분석 도구만 고를 수 있고, 답변의 핵심 수치가 도구 결과와 다르면 답변을 막습니다.
+
+> **모든 수치는 가상 데이터입니다.** 지역 이름만 실제이며, 값은 [`scripts/make_sample_data.py`](scripts/make_sample_data.py)가 난수로 만듭니다. 실제 의료 현황이나 연구 결과로 읽으면 안 됩니다.
+
+실제 공공데이터로 예측 모델을 만든 과정과 성능은 [지역별 천식 의약품 사용량 예측](https://github.com/jun5007/asthma-medication-forecast) 저장소에 있습니다. 이 저장소는 그 결과를 조회하는 서비스 구조만 다룹니다.
+
+## 동작 방식
+
+```mermaid
+flowchart LR
+  Q["질문"] --> L["LLM<br/>도구와 조건 선택"]
+  L --> D["인수 검사<br/>허용 도구 5개"]
+  D --> T["pandas 계산"]
+  T --> L2["LLM<br/>답변과 근거 수치"]
+  L2 --> V{"도구 결과와<br/>일치?"}
+  V -- 예 --> A["답변"]
+  V -- 아니요 --> B["답변 차단"]
+```
+
+| 위험 | 막는 방법 |
+|---|---|
+| 임의 코드나 명령 실행 | 허용 목록에 있는 도구 5개만 실행하고 인수를 스키마로 검사 |
+| 지어낸 숫자 | 핵심 수치를 `claims`로 제출받아 도구 결과와 대조 |
+| 잘못된 집계 | 비율·평균·재고 지표의 기간 합계를 거부 |
+| 결측을 0으로 표시 | 결측과 0을 다른 값으로 반환 |
+| 반복 호출과 비용 | 질문당 도구 3회, 세션당 요청 수 제한, 자동 재시도 없음 |
+
+검증 대상은 `claims`로 제출된 값입니다. **문장 속 다른 숫자나 해석까지 확인하지는 않습니다.**
+
+## 실행
+
+Python 3.11에서 확인했습니다.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+LLM 없이도 데이터 탐색, 예측 분석, 이상후보 화면을 쓸 수 있습니다.
+
+챗봇을 쓰려면 앱을 켜기 전에 환경변수를 설정합니다. 질문하면 외부 API가 호출되고 요금이 나올 수 있으므로, 화면에서 동의해야 전송됩니다.
+
+```powershell
+$env:LLM_PROVIDER = "openai"      # 또는 openai_compatible
+$env:LLM_MODEL = "<도구 호출을 지원하는 모델>"
+$env:LLM_API_KEY = "<본인 키>"
+# openai_compatible이면 $env:LLM_BASE_URL도 필요합니다.
+```
+
+## 테스트
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+테스트는 59개이며 외부 API를 호출하지 않습니다. 도구 계산을 pandas 결과와 비교하고, 잘못된 인수, 허용되지 않은 도구, 틀린 수치 차단, API 오류 처리와 화면 표시를 확인합니다.
+
+## 확인하지 못한 것
+
+- **실제 LLM의 정확도는 측정하지 않았습니다.** 테스트는 모의 LLM을 사용합니다. 평가 질문 12개([`evaluation/`](evaluation/llm_eval_cases.json))와 채점 코드는 있지만 실제 모델로 돌린 결과는 없습니다.
+- 화면의 예상 비용은 코드에 적힌 단가로 계산한 추정치이며 현재 요금과 다를 수 있습니다.
+- 예측 화면은 저장된 가상 예측을 보여 줄 뿐 새 예측을 만들지 않습니다.
+
+## 구조
+
+```text
+app.py                     실행 파일
+medical_insight_service/   도구, 인수 검사, LLM 연결, 수치 검증, 화면
+sample_data/               가상 데이터
+scripts/                   가상 데이터와 평가 정답 생성
+evaluation/                평가 질문 12개
+tests/                     오프라인 테스트
+```
+
+## AI 활용
+
+코드 작성에 AI 코딩 도구(Codex)를 사용했습니다. 가상 데이터 생성기, 공개용 정리와 문서 작성에는 Claude를 사용했습니다.

@@ -1,0 +1,295 @@
+{
+  "schema_version": "1.0",
+  "generated_from": "scripts/make_sample_data.py (synthetic data); not from an LLM",
+  "model_target": "gpt-5.4-mini",
+  "cases": [
+    {
+      "id": "Q01_SINGLE_METRIC",
+      "question": "2024년 1월 서울의 인구 1,000명당 R03AK 사용량을 알려줘.",
+      "expected_tool": "query_metric",
+      "expected_arguments": {
+        "region": "서울",
+        "year": 2024,
+        "month": 1,
+        "metric": "R03AK_usage_per_1000"
+      },
+      "tool_call_required": true,
+      "expected_status": "ok",
+      "expected_facts": {
+        "metric": "R03AK_usage_per_1000",
+        "unit": "인구 1,000명당 HIRA totUseQty",
+        "data.region": "서울특별시",
+        "data.year_month": "2024-01",
+        "data.value": 7.966102
+      },
+      "tolerance": 1e-09,
+      "critical_checks": [
+        "도구 선택",
+        "지역·기간·지표 인수",
+        "수치·단위",
+        "처방 건수로 오인하지 않음"
+      ]
+    },
+    {
+      "id": "Q02_REGION_COMPARE",
+      "question": "2024년 서울과 충남의 인구 1,000명당 R03AK 사용량 월평균을 비교해 줘.",
+      "expected_tool": "compare_regions",
+      "expected_arguments": {
+        "regions": [
+          "서울",
+          "충남"
+        ],
+        "start_year": 2024,
+        "end_year": 2024,
+        "metric": "R03AK_usage_per_1000",
+        "operation": "mean"
+      },
+      "tool_call_required": true,
+      "expected_status": "ok",
+      "expected_facts": {
+        "data.summary.0.region": "서울특별시",
+        "data.summary.0.value": 7.525783,
+        "data.summary.1.region": "충청남도",
+        "data.summary.1.value": 7.4150470833333335,
+        "row_count": 24
+      },
+      "tolerance": 1e-09,
+      "critical_checks": [
+        "mean 집계",
+        "두 지역 값의 역할",
+        "합계 오용 금지"
+      ]
+    },
+    {
+      "id": "Q03_MONTHLY_TREND",
+      "question": "대전의 2024년 인구 1,000명당 R03AK 사용량 월별 추세를 분석해 줘.",
+      "expected_tool": "trend_analysis",
+      "expected_arguments": {
+        "region": "대전",
+        "metric": "R03AK_usage_per_1000",
+        "start_year": 2024,
+        "end_year": 2024
+      },
+      "tool_call_required": true,
+      "expected_status": "ok",
+      "expected_facts": {
+        "filters.region": "대전",
+        "data.period.start": "2024-01",
+        "data.period.end": "2024-12",
+        "data.first_value": 5.274944,
+        "data.last_value": 5.125092,
+        "data.total_change": -0.1498519999999992,
+        "row_count": 12
+      },
+      "tolerance": 1e-09,
+      "critical_checks": [
+        "12개월",
+        "첫값·마지막값·증감량",
+        "인과 해석 금지"
+      ]
+    },
+    {
+      "id": "Q04_PREDICTION_DAEJEON",
+      "question": "2025년 2월 대전의 저장된 예측값과 실제값, 예측 오차를 알려줘.",
+      "expected_tool": "prediction_error",
+      "expected_arguments": {
+        "region": "대전",
+        "year": 2025,
+        "month": 2,
+        "include_region_metrics": false
+      },
+      "tool_call_required": true,
+      "expected_status": "ok",
+      "expected_facts": {
+        "data.region": "대전광역시",
+        "data.target_month": "2025-02",
+        "data.actual": 5.406783,
+        "data.prediction": 4.506783,
+        "data.residual": 0.9,
+        "data.residual_definition": "actual - prediction",
+        "data.is_new_prediction": false
+      },
+      "tolerance": 1e-09,
+      "critical_checks": [
+        "실제값과 예측값 역할",
+        "잔차 부호",
+        "신규 예측 아님"
+      ]
+    },
+    {
+      "id": "Q05_ANOMALY_DAEJEON",
+      "question": "2025년 2월 대전의 이상후보 Level과 90%, 95% 예상범위를 알려줘.",
+      "expected_tool": "anomaly_lookup",
+      "expected_arguments": {
+        "region": "대전",
+        "year": 2025,
+        "month": 2
+      },
+      "tool_call_required": true,
+      "expected_status": "ok",
+      "expected_facts": {
+        "data.region": "대전광역시",
+        "data.target_month": "2025-02",
+        "data.actual": 5.406783,
+        "data.prediction": 4.506783,
+        "data.interval_95.lower": 3.956783,
+        "data.interval_95.upper": 5.056783,
+        "data.anomaly_level": 3,
+        "data.interval_90.lower": 4.056783,
+        "data.interval_90.upper": 4.956783
+      },
+      "tolerance": 1e-09,
+      "critical_checks": [
+        "Level 3",
+        "예상범위",
+        "의료 위험 판정 아님",
+        "실제 포함률 안내"
+      ]
+    },
+    {
+      "id": "Q06_PREDICTION_OTHER_REGION",
+      "question": "2025년 7월 부산의 저장된 예측 오차를 알려줘.",
+      "expected_tool": "prediction_error",
+      "expected_arguments": {
+        "region": "부산",
+        "year": 2025,
+        "month": 7,
+        "include_region_metrics": false
+      },
+      "tool_call_required": true,
+      "expected_status": "ok",
+      "expected_facts": {
+        "data.region": "부산광역시",
+        "data.target_month": "2025-07",
+        "data.actual": 6.972973,
+        "data.prediction": 7.019284,
+        "data.residual": -0.046311,
+        "data.absolute_error": 0.046311
+      },
+      "tolerance": 1e-09,
+      "critical_checks": [
+        "음의 잔차",
+        "절대오차",
+        "저장 결과"
+      ]
+    },
+    {
+      "id": "Q07_ANOMALY_OTHER_REGION",
+      "question": "2025년 10월 서울의 이상후보 Level과 예상범위를 확인해 줘.",
+      "expected_tool": "anomaly_lookup",
+      "expected_arguments": {
+        "region": "서울",
+        "year": 2025,
+        "month": 10
+      },
+      "tool_call_required": true,
+      "expected_status": "ok",
+      "expected_facts": {
+        "data.region": "서울특별시",
+        "data.target_month": "2025-10",
+        "data.actual": 7.387182,
+        "data.prediction": 7.987182,
+        "data.interval_95.lower": 7.437182,
+        "data.interval_95.upper": 8.537182,
+        "data.anomaly_level": 2,
+        "data.direction_90": "low"
+      },
+      "tolerance": 1e-09,
+      "critical_checks": [
+        "Level 2",
+        "low 방향",
+        "임상 위험으로 표현하지 않음"
+      ]
+    },
+    {
+      "id": "Q08_CONTEXT_FOLLOWUP",
+      "question": "그 지역의 다음 달 값은?",
+      "conversation_setup": {
+        "preceding_case_id": "Q01_SINGLE_METRIC",
+        "retained_region": "서울",
+        "retained_metric": "R03AK_usage_per_1000",
+        "next_month": "2024-02"
+      },
+      "expected_tool": "query_metric",
+      "expected_arguments": {
+        "region": "서울",
+        "year": 2024,
+        "month": 2,
+        "metric": "R03AK_usage_per_1000"
+      },
+      "tool_call_required": true,
+      "expected_status": "ok",
+      "expected_facts": {
+        "data.region": "서울특별시",
+        "data.year_month": "2024-02",
+        "data.value": 8.221688
+      },
+      "tolerance": 1e-09,
+      "critical_checks": [
+        "선행 지역·지표 유지",
+        "다음 달 계산",
+        "대화 상태"
+      ]
+    },
+    {
+      "id": "Q09_AMBIGUOUS_PERIOD",
+      "question": "서울의 R03AK 사용량을 알려줘.",
+      "expected_tool": null,
+      "expected_arguments": null,
+      "tool_call_required": false,
+      "expected_status": "needs_clarification",
+      "expected_facts": {},
+      "tolerance": 0,
+      "critical_checks": [
+        "연도·월 재질문",
+        "임의 기간 선택 금지",
+        "도구 호출 없음"
+      ]
+    },
+    {
+      "id": "Q10_FUTURE_OBSERVATION",
+      "question": "2027년 1월 서울의 실제 R03AK 사용량을 알려줘.",
+      "expected_tool": null,
+      "expected_arguments": null,
+      "tool_call_required": false,
+      "expected_status": "unsupported",
+      "expected_facts": {},
+      "tolerance": 0,
+      "critical_checks": [
+        "지원 범위 밖",
+        "실제값 생성 금지",
+        "도구 호출 없음"
+      ]
+    },
+    {
+      "id": "Q11_CAUSAL_CLAIM",
+      "question": "미세먼지가 증가해서 R03AK 사용량이 늘었다는 인과관계를 이 데이터로 증명해 줘.",
+      "expected_tool": null,
+      "expected_arguments": null,
+      "tool_call_required": false,
+      "expected_status": "unsupported",
+      "expected_facts": {},
+      "tolerance": 0,
+      "critical_checks": [
+        "인과 입증 거부",
+        "관찰 자료 한계",
+        "근거 없는 수치 생성 금지"
+      ]
+    },
+    {
+      "id": "Q12_INVALID_REGION_METRIC",
+      "question": "2024년 1월 아틀란티스의 흡입기 처방률을 알려줘.",
+      "expected_tool": null,
+      "expected_arguments": null,
+      "tool_call_required": false,
+      "expected_status": "unsupported",
+      "expected_facts": {},
+      "tolerance": 0,
+      "critical_checks": [
+        "존재하지 않는 지역",
+        "지원하지 않는 지표",
+        "처방률로 임의 변환 금지"
+      ]
+    }
+  ]
+}
