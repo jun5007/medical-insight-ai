@@ -59,11 +59,32 @@ $env:LLM_API_KEY = "<본인 키>"
 python -m unittest discover -s tests -v
 ```
 
-테스트는 59개이며 외부 API를 호출하지 않습니다. 도구 계산을 pandas 결과와 비교하고, 잘못된 인수, 허용되지 않은 도구, 틀린 수치 차단, API 오류 처리와 화면 표시를 확인합니다.
+테스트는 66개이며 외부 API를 호출하지 않습니다. 도구 계산을 pandas 결과와 비교하고, 잘못된 인수, 허용되지 않은 도구, 틀린 수치 차단, API 오류 처리와 화면 표시를 확인합니다.
+
+## LLM 평가 방법
+
+평가 질문은 12개입니다. 도구로 답해야 하는 질문 8개와, 되묻거나 거절해야 하는 질문 4개로 나뉩니다. 정답은 가상 데이터에서 계산했습니다.
+
+```powershell
+python scripts/run_llm_evaluation.py                              # 정답만 확인, API 호출 없음
+python scripts/run_llm_evaluation.py --run                        # 질문 3개, 요청 최대 9회
+python scripts/run_llm_evaluation.py --run --questions 12 --max-requests 48 --output result.json
+```
+
+`--run`을 붙이면 환경변수에 설정한 외부 API가 호출되고 요금이 나올 수 있습니다.
+
+| 지표 | 뜻 |
+|---|---|
+| `answer_accuracy` | 맞는 답을 했거나, 답하면 안 되는 질문을 올바르게 처리한 비율 |
+| `wrong_answer_rate` | **틀린 답이 차단되지 않고 화면에 나간 비율** |
+| `no_answer_rate` | 차단, 오류, 불필요한 거절로 답을 얻지 못한 비율 |
+| `numeric_accuracy` | 정답과 같은 수치를 도구에서 가져와 검증까지 통과한 비율 |
+
+위의 세 비율을 더하면 1입니다. 문장 속 소수가 도구 결과를 반올림한 값이 아니면 틀린 답으로 셉니다. LLM이 직접 계산한 비율이나 지역 순서를 바꾼 비교도 틀린 답으로 잡힐 수 있으므로, 틀린 답은 `--output` 결과를 사람이 다시 확인해야 합니다.
 
 ## 확인하지 못한 것
 
-- **실제 LLM의 정확도는 측정하지 않았습니다.** 테스트는 모의 LLM을 사용합니다. 평가 질문 12개([`evaluation/`](evaluation/llm_eval_cases.json))와 채점 코드는 있지만 실제 모델로 돌린 결과는 없습니다.
+- **실제 LLM의 정확도는 측정하지 않았습니다.** 테스트는 모의 LLM을 사용합니다. 평가 질문 12개([`evaluation/`](evaluation/llm_eval_cases.json))와 실행·채점 코드는 있지만 실제 모델로 돌린 결과는 없습니다.
 - 화면의 예상 비용은 코드에 적힌 단가로 계산한 추정치이며 현재 요금과 다를 수 있습니다.
 - 예측 화면은 저장된 가상 예측을 보여 줄 뿐 새 예측을 만들지 않습니다.
 
@@ -73,7 +94,7 @@ python -m unittest discover -s tests -v
 app.py                     실행 파일
 medical_insight_service/   도구, 인수 검사, LLM 연결, 수치 검증, 화면
 sample_data/               가상 데이터
-scripts/                   가상 데이터와 평가 정답 생성
+scripts/                   가상 데이터와 평가 정답 생성, LLM 평가 실행
 evaluation/                평가 질문 12개
 tests/                     오프라인 테스트
 ```

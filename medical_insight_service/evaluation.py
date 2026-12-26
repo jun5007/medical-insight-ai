@@ -1,6 +1,7 @@
 """Offline-first evaluation helpers for future real-LLM validation.
 
-This module never creates a provider and never performs network I/O.  It checks
+This module never creates a provider.  Only run_cases() sends questions, and only
+through the agent that the caller passes in.  Everything else is offline: it checks
 the stored ground truth with the allowlisted Python tools and scores externally
 supplied evaluation records while keeping tool selection, arguments, numeric
 accuracy, and verification success as separate measures.
@@ -11,11 +12,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 import math
+import re
 from pathlib import Path
 from statistics import mean, median
 from typing import Any
 
-from .dispatcher import ToolDispatcher
+from .dispatcher import ToolDispatcher, validate_arguments
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -101,6 +103,103 @@ def _rate(successes: int, total: int) -> float | None:
     return successes / total if total else None
 
 
+def _numbers(document: Any):
+    if isinstance(document, dict):
+        document = list(document.values())
+    if isinstance(document, list):
+        for item in document:
+            yield from _numbers(item)
+    elif isinstance(document, (int, float)) and not isinstance(document, bool):
+        yield abs(float(document))
+
+
+def text_numbers_supported(answer: str, tool_results: list[dict[str, Any]]) -> bool:
+    """답변 문장의 소수가 모두 도구 결과를 반올림한 값인지 본다. 정수와 부호는 보지 않는다."""
+    known = list(_numbers(tool_results))
+    for token in re.findall(r"\d[\d,]*\.\d+", answer):
+        value = float(token.replace(",", ""))
+        half_unit = 0.5 * 10 ** -len(token.split(".")[1])
+        if not any(abs(value - number) <= half_unit + 1e-9 for number in known):
+            return False
+    return True
+
+
+def facts_match(case: dict[str, Any], tool_results: list[dict[str, Any]]) -> bool:
+    """기대한 도구의 결과에 정답 수치가 모두 들어 있는지 본다."""
+    for result in tool_results:
+        if result.get("status") != "ok" or result.get("tool_name") != case["expected_tool"]:
+            continue
+        try:
+            if all(_equal(_path_value(result, path), expected, float(case.get("tolerance", 0.0)))
+                   for path, expected in case["expected_facts"].items()):
+                return True
+        except (KeyError, IndexError, ValueError, TypeError):
+            continue
+    return False
+
+
+def classify_answer(case: dict[str, Any], result: dict[str, Any]) -> str:
+    """correct: 맞는 답, wrong: 화면에 나간 틀린 답, no_answer: 차단·오류·불필요한 거절."""
+    if not case.get("expected_tool"):
+        if result.get("status") == "ok":
+            return "wrong"
+        return "correct" if result.get("status") == case["expected_status"] else "no_answer"
+    if result.get("status") != "ok":
+        return "no_answer"
+    tool_results = result.get("verified_data") or []
+    supported = text_numbers_supported(result.get("answer") or "", tool_results)
+    return "correct" if supported and facts_match(case, tool_results) else "wrong"
+
+
+class _RecordingProvider:
+    """모델이 고른 도구 인수를 채점용으로 남긴다."""
+
+    def __init__(self, provider: Any):
+        self.provider = provider
+        self.calls: list[Any] = []
+
+    def complete(self, messages, tools, response_format):
+        reply = self.provider.complete(messages, tools, response_format)
+        self.calls.extend(reply.tool_calls)
+        return reply
+
+
+def run_cases(agent: Any, cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """질문을 한 번씩 보내고 score_evaluation용 기록을 만든다. 요청 상한에 닿으면 멈춘다."""
+    by_id = {case["id"]: case for case in load_eval_cases()}
+    original, records = agent.provider, []
+    try:
+        for case in cases:
+            agent.last_filters = {}
+            if setup := case.get("conversation_setup"):
+                before = by_id[setup["preceding_case_id"]]
+                previous = ToolDispatcher(max_calls=1).dispatch(before["expected_tool"], before["expected_arguments"])
+                agent.last_filters = dict(previous["filters"])
+            agent.provider = recorder = _RecordingProvider(original)
+            result = agent.run(case["question"])
+            code = (result.get("error") or {}).get("code")
+            if code == "MODEL_REQUEST_LIMIT_EXCEEDED":
+                break
+            arguments = None
+            if len(recorder.calls) == 1:
+                arguments, _ = validate_arguments(recorder.calls[0].name, recorder.calls[0].arguments)
+            records.append({
+                "case_id": case["id"],
+                "outcome": classify_answer(case, result),
+                "selected_tools": result["selected_tools"],
+                "tool_arguments": arguments,
+                "structured_output_valid": result["validation"]["status"] != "not_run",
+                "numeric_match": bool(case.get("expected_tool")) and facts_match(case, result["verified_data"]),
+                "latency_ms": result["runtime"]["latency_ms"],
+                "usage": result["runtime"]["usage"],
+                "estimated_cost_usd": result["runtime"]["estimated_cost_usd"],
+                "final_result": result,
+            })
+    finally:
+        agent.provider = original
+    return records
+
+
 def score_evaluation(cases: list[dict[str, Any]], records: list[dict[str, Any]]) -> dict[str, Any]:
     """Score already captured runs; this function does not call an LLM.
 
@@ -170,8 +269,12 @@ def score_evaluation(cases: list[dict[str, Any]], records: list[dict[str, Any]])
             cost_observations += 1
 
     total = len(record_by_id)
+    outcomes = [record["outcome"] for record in record_by_id.values() if record.get("outcome")]
     return {
         "record_count": total,
+        "answer_accuracy": _rate(outcomes.count("correct"), len(outcomes)),
+        "wrong_answer_rate": _rate(outcomes.count("wrong"), len(outcomes)),
+        "no_answer_rate": _rate(outcomes.count("no_answer"), len(outcomes)),
         "tool_selection_accuracy": _rate(tool_selection_ok, total),
         "tool_argument_accuracy": _rate(tool_argument_ok, tool_total),
         "unsupported_handling_accuracy": _rate(unsupported_ok, unsupported_total),
