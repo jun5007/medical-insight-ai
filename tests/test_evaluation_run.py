@@ -41,13 +41,13 @@ class EvaluationRunTest(unittest.TestCase):
         self.cases = load_eval_cases()
 
     def score(self, cases, **options):
-        agent = MedicalInsightAgent(ScriptedProvider(self.cases, **options), max_session_requests=48)
+        agent = MedicalInsightAgent(ScriptedProvider(self.cases, **options), max_session_requests=100)
         records = run_cases(agent, cases)
         return score_evaluation(cases, records), records
 
     def test_perfect_model_scores_one(self):
         metrics, records = self.score(self.cases)
-        self.assertEqual(len(records), 12)
+        self.assertEqual(len(records), 32)
         for key in ("answer_accuracy", "tool_selection_accuracy", "tool_argument_accuracy", "numeric_accuracy"):
             self.assertEqual(metrics[key], 1.0, key)
         self.assertEqual(metrics["wrong_answer_rate"], 0.0)
@@ -57,6 +57,12 @@ class EvaluationRunTest(unittest.TestCase):
         self.assertEqual(records[0]["final_result"]["status"], "ok")
         self.assertEqual(metrics["wrong_answer_rate"], 1.0)
         self.assertEqual(metrics["numeric_accuracy"], 0.0)
+
+    def test_official_region_name_is_the_same_argument(self):
+        metrics, _ = self.score(self.cases[:1], region="서울특별시")
+        self.assertEqual(metrics["tool_argument_accuracy"], 1.0)
+        metrics, _ = self.score(self.cases[:1], region="부산")
+        self.assertEqual(metrics["tool_argument_accuracy"], 0.0)
 
     def test_wrong_number_in_text_counts_as_wrong(self):
         metrics, _ = self.score(self.cases[:1], answer="사용량은 9.99입니다.")

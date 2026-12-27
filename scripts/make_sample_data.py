@@ -133,6 +133,22 @@ def expected_facts(tables: dict[str, list[dict]]) -> dict[str, dict]:
     use = {(r["region"], r["year_month"]): r["R03AK_usage_per_1000"] for r in tables["panel.csv"]}
     saved = {(r["region"], r["target_month"]): r for r in tables["predictions_2025.csv"]}
     seoul, chungnam, daejeon, busan = "서울특별시", "충청남도", "대전광역시", "부산광역시"
+    panel = {(r["region"], r["year_month"]): r for r in tables["panel.csv"]}
+
+    def series(region: str, metric: str, start: int, end: int) -> list:
+        return [panel[region, f"{year}-{month:02d}"][metric] for year in range(start, end + 1) for month in range(1, 13)]
+
+    def single(region: str, month: str, metric: str) -> dict:
+        value = panel[region, month][metric]
+        return {"metric": metric, "data.region": region, "data.year_month": month,
+                "data.value": None if value == "" else value, "data.is_missing": value == ""}
+
+    def compared(metric: str, start: int, end: int, pick, *regions: str) -> dict:
+        facts = {"metric": metric, "row_count": len(regions) * (end - start + 1) * 12}
+        for index, region in enumerate(regions):
+            facts |= {f"data.summary.{index}.region": region,
+                      f"data.summary.{index}.value": pick(series(region, metric, start, end))}
+        return facts
 
     def mean(region: str) -> float:
         return sum(use[region, f"2024-{month:02d}"] for month in range(1, 13)) / 12
@@ -144,6 +160,9 @@ def expected_facts(tables: dict[str, list[dict]]) -> dict[str, dict]:
     interval = {"data__interval_95__lower": "lower_95_raw", "data__interval_95__upper": "upper_95_raw"}
     pair = {"data__actual": "actual", "data__prediction": "prediction"}
     first, last = use[daejeon, "2024-01"], use[daejeon, "2024-12"]
+    dust = series(busan, "pm10", 2019, 2021)
+    jeju_errors = [r["residual"] for r in tables["predictions_2025.csv"] if r["region"] == "제주특별자치도"]
+    level = {"data__anomaly_level": "anomaly_level"}
     return {
         "Q01_SINGLE_METRIC": {"metric": "R03AK_usage_per_1000", "unit": "인구 1,000명당 HIRA totUseQty", "data.region": seoul,
                               "data.year_month": "2024-01", "data.value": use[seoul, "2024-01"]},
@@ -160,6 +179,25 @@ def expected_facts(tables: dict[str, list[dict]]) -> dict[str, dict]:
         "Q07_ANOMALY_OTHER_REGION": stored(seoul, "2025-10", **pair, **interval, data__anomaly_level="anomaly_level",
                                           data__direction_90="exceedance_direction_90"),
         "Q08_CONTEXT_FOLLOWUP": {"data.region": seoul, "data.year_month": "2024-02", "data.value": use[seoul, "2024-02"]},
+        "Q13_SUM_THREE_REGIONS": compared("visit_days", 2023, 2023, sum, seoul, busan, "대구광역시"),
+        "Q14_LATEST_STOCK": compared("elderly_ratio", 2022, 2023, lambda values: values[-1], "경기도", "강원특별자치도"),
+        "Q15_MAX": compared("pm25", 2024, 2024, max, "인천광역시", "울산광역시"),
+        "Q16_MIN": compared("avg_temp", 2021, 2021, min, "전라남도", "제주특별자치도"),
+        "Q17_OLD_NAME_GANGWON": single("강원특별자치도", "2022-08", "patient_count"),
+        "Q18_OLD_NAME_JEONBUK": single("전북특별자치도", "2019-11", "pharmacies_per_10000"),
+        "Q19_MISSING_WEATHER": single("세종특별자치시", "2018-07", "avg_temp"),
+        "Q20_TRUE_ZERO": single("경상남도", "2024-06", "tertiary_hospital_count"),
+        "Q21_MULTI_YEAR_TREND": {"metric": "pm10", "row_count": 36, "data.first_value": dust[0], "data.last_value": dust[-1],
+                                 "data.total_change": dust[-1] - dust[0]},
+        "Q22_TREND_STARTS_MISSING": {"metric": "avg_temp", "row_count": 24, "data.first_value": None, "data.total_change": None,
+                                     "data.last_value": panel["세종특별자치시", "2019-12"]["avg_temp"]},
+        "Q23_ERROR_WITH_REGION_METRICS": stored("제주특별자치도", "2025-12", **pair, data__residual="residual")
+        | {"data.region_2025_metrics.n": 12,
+           "data.region_2025_metrics.RMSE": math.sqrt(sum(e * e for e in jeju_errors) / 12),
+           "data.region_2025_metrics.MAE": sum(map(abs, jeju_errors)) / 12},
+        "Q24_ANOMALY_LEVEL1": stored(daejeon, "2025-01", **pair, **interval, **level, data__direction_90="exceedance_direction_90"),
+        "Q25_ANOMALY_NORMAL": stored("제주특별자치도", "2025-05", **pair, **interval, **level) | {"data.is_anomaly_candidate": False},
+        "Q26_CONTEXT_SWITCH_REGION": stored(busan, "2025-02", **pair, **interval, **level),
     }
 
 
