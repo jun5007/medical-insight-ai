@@ -9,3 +9,5 @@
 !scripts/
 !data/
 !scripts/make_sample_data.py
+!evaluation/
+!evaluation/llm_eval_cases.json
