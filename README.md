@@ -8,6 +8,10 @@
 
 실제 공공데이터로 예측 모델을 만든 과정과 성능은 [지역별 천식 의약품 사용량 예측](https://github.com/jun5007/asthma-medication-forecast) 저장소에 있습니다. 이 저장소는 그 결과를 조회하는 서비스 구조만 다룹니다.
 
+![이상후보 분석 화면: 예상범위와 실제값 비교](docs/images/anomaly.png)
+
+화면의 값은 가상 데이터입니다.
+
 ## 동작 방식
 
 ```mermaid
