@@ -31,6 +31,20 @@ flowchart LR
 
 검증 대상은 `claims`로 제출된 값입니다. **문장 속 다른 숫자나 해석까지 확인하지는 않습니다.**
 
+## 데이터
+
+| 파일 | 내용 |
+|---|---|
+| [`panel.csv`](sample_data/panel.csv) | 17개 시도 × 96개월 가상 자료, 1,632행 |
+| [`predictions_2025.csv`](sample_data/predictions_2025.csv) | 2025년 가상 예측과 예상범위 |
+| [`conformal_metrics.csv`](sample_data/conformal_metrics.csv) | 가상 예상범위의 목표 적중률과 실제 적중률 |
+
+세 파일 모두 고정된 난수로 만들며 원본 연구 데이터를 읽지 않습니다. 화면과 평가에서 이탈 사례를 볼 수 있도록 일부 값은 일부러 크게 어긋나게 넣었습니다.
+
+## 사용 기술
+
+Python, pandas, Streamlit, Plotly, JSON Schema, LLM 도구 호출(OpenAI 또는 호환 API)
+
 ## 실행
 
 Python 3.11에서 확인했습니다.
@@ -99,6 +113,10 @@ evaluation/                평가 질문 12개
 tests/                     오프라인 테스트
 ```
 
-## AI 활용
+## 기여와 AI 활용
 
-코드 작성에 AI 코딩 도구(Codex)를 사용했습니다. 가상 데이터 생성기, 공개용 정리와 문서 작성에는 Claude를 사용했습니다.
+혼자 진행한 개인 프로젝트입니다. 코드 작성에 AI 코딩 도구(Codex)를 사용했습니다. 가상 데이터 생성기, 공개용 정리와 문서 작성에는 Claude를 사용했습니다.
+
+## 이용 조건
+
+별도의 오픈소스 라이선스를 지정하지 않았습니다. 코드를 다시 쓰려면 먼저 문의해 주세요. 외부 라이브러리는 각각의 라이선스를 따릅니다.
