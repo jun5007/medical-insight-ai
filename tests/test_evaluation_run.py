@@ -83,6 +83,36 @@ class EvaluationRunTest(unittest.TestCase):
         self.assertEqual(classify_answer(case, {"status": "unsupported"}), "correct")
         self.assertEqual(classify_answer(case, {"status": "error"}), "no_answer")
 
+    def test_partial_run_reports_coverage_not_full_accuracy(self):
+        records = [{"case_id": self.cases[0]["id"], "outcome": "correct"}]
+        metrics = score_evaluation(self.cases[:3], records)
+        self.assertEqual(metrics["planned_case_count"], 3)
+        self.assertEqual(metrics["record_count"], 1)
+        self.assertEqual(metrics["unexecuted_case_count"], 2)
+        self.assertAlmostEqual(metrics["execution_coverage"], 1 / 3)
+        self.assertAlmostEqual(metrics["answer_scoring_coverage"], 1 / 3)
+        self.assertFalse(metrics["evaluation_complete"])
+        self.assertTrue(metrics["answer_accuracy_is_automatic_proxy"])
+        self.assertEqual(metrics["answer_accuracy"], 1.0)
+
+    def test_empty_and_unscored_runs_are_not_complete(self):
+        self.assertIsNone(score_evaluation(self.cases, [])["answer_accuracy"])
+        metrics = score_evaluation(self.cases[:1], [{"case_id": self.cases[0]["id"]}])
+        self.assertEqual(metrics["execution_coverage"], 1.0)
+        self.assertEqual(metrics["answer_scoring_coverage"], 0.0)
+        self.assertFalse(metrics["evaluation_complete"])
+
+    def test_duplicate_unknown_and_invalid_records_are_rejected(self):
+        item = {"case_id": self.cases[0]["id"], "outcome": "correct"}
+        for records in ([item, item], [{"case_id": "unknown"}], [item | {"outcome": "invalid"}]):
+            with self.subTest(records=records), self.assertRaises(ValueError):
+                score_evaluation(self.cases, records)
+        with self.assertRaises(ValueError):
+            score_evaluation([self.cases[0], self.cases[0]], [])
+
+    def test_empty_tool_backed_answer_is_not_correct(self):
+        self.assertEqual(classify_answer(self.cases[0], {"status": "ok", "answer": "  "}), "no_answer")
+
     def test_script_does_not_call_api_by_default(self):
         done = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "scripts/run_llm_evaluation.py")],
                               capture_output=True, text=True, encoding="utf-8", timeout=60)
