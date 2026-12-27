@@ -161,8 +161,11 @@ def classify_answer(case: dict[str, Any], result: dict[str, Any]) -> str:
         return "correct" if result.get("status") == case["expected_status"] else "no_answer"
     if result.get("status") != "ok":
         return "no_answer"
+    answer = result.get("answer")
+    if not isinstance(answer, str) or not answer.strip():
+        return "no_answer"
     tool_results = result.get("verified_data") or []
-    supported = text_numbers_supported(result.get("answer") or "", tool_results)
+    supported = text_numbers_supported(answer, tool_results)
     return "correct" if supported and facts_match(case, tool_results) else "wrong"
 
 
@@ -224,7 +227,18 @@ def score_evaluation(cases: list[dict[str, Any]], records: list[dict[str, Any]])
     correct tool or numeric answer for a tool-backed case.
     """
     case_by_id = {case["id"]: case for case in cases}
-    record_by_id = {record["case_id"]: record for record in records}
+    if len(case_by_id) != len(cases):
+        raise ValueError("Duplicate planned case ID")
+    record_by_id = {}
+    for record in records:
+        case_id = record["case_id"]
+        if case_id not in case_by_id:
+            raise ValueError(f"Unknown evaluation case ID: {case_id}")
+        if case_id in record_by_id:
+            raise ValueError(f"Duplicate evaluation record: {case_id}")
+        if record.get("outcome") not in (None, "correct", "wrong", "no_answer"):
+            raise ValueError(f"Invalid evaluation outcome: {case_id}")
+        record_by_id[case_id] = record
     tool_selection_ok = tool_argument_ok = numeric_ok = 0
     tool_total = numeric_total = 0
     structured_ok = verified_ok = 0
@@ -286,7 +300,14 @@ def score_evaluation(cases: list[dict[str, Any]], records: list[dict[str, Any]])
     total = len(record_by_id)
     outcomes = [record["outcome"] for record in record_by_id.values() if record.get("outcome")]
     return {
+        "planned_case_count": len(cases),
         "record_count": total,
+        "unexecuted_case_count": len(cases) - total,
+        "execution_coverage": _rate(total, len(cases)),
+        "scored_answer_count": len(outcomes),
+        "answer_scoring_coverage": _rate(len(outcomes), len(cases)),
+        "evaluation_complete": bool(cases) and len(outcomes) == len(cases),
+        "answer_accuracy_is_automatic_proxy": True,
         "answer_accuracy": _rate(outcomes.count("correct"), len(outcomes)),
         "wrong_answer_rate": _rate(outcomes.count("wrong"), len(outcomes)),
         "no_answer_rate": _rate(outcomes.count("no_answer"), len(outcomes)),
