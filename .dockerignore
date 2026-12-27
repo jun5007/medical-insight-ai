@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!requirements.txt
+!app.py
+!medical_insight_service/
+!medical_insight_service/*.py
+!.streamlit/
+!.streamlit/config.toml
+!scripts/
+!data/
+!scripts/make_sample_data.py

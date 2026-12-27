@@ -73,6 +73,10 @@ def _error_result(question: str, code: str, message: str, selected_tools: list[s
     }
 
 
+def _reject_json_constant(value: str):
+    raise ValueError("Non-finite JSON constant")
+
+
 class MedicalInsightAgent:
     def __init__(self, provider: LLMProvider | None, config: ProviderConfig | None = None,
                  max_tool_calls: int = 3, max_session_requests: int | None = None):
@@ -207,8 +211,8 @@ class MedicalInsightAgent:
             if not reply.content:
                 return finalize(_error_result(question, "LLM_RESPONSE_INVALID", "LLM이 도구 호출이나 최종 응답을 반환하지 않았습니다.", selected_tools, tool_results))
             try:
-                payload = json.loads(reply.content)
-            except json.JSONDecodeError:
+                payload = json.loads(reply.content, parse_constant=_reject_json_constant)
+            except ValueError:
                 return finalize(_error_result(question, "LLM_RESPONSE_INVALID", "LLM 최종 응답이 올바른 JSON이 아닙니다.", selected_tools, tool_results))
             validation = validate_model_payload(payload, tool_results)
             return finalize(build_final_result(question, payload, selected_tools, tool_results, validation))

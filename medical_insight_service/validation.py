@@ -5,11 +5,19 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from jsonschema import Draft202012Validator
+
+from .tool_schemas import MODEL_RESPONSE_SCHEMA
+
+_RESPONSE_VALIDATOR = Draft202012Validator(MODEL_RESPONSE_SCHEMA)
+
 
 def _path_value(document: Any, path: str) -> Any:
     current = document
     for part in path.split("."):
         if isinstance(current, list):
+            if not part.isascii() or not part.isdecimal() or (len(part) > 1 and part.startswith("0")):
+                raise KeyError(path)
             current = current[int(part)]
         elif isinstance(current, dict) and part in current:
             current = current[part]
@@ -22,7 +30,11 @@ def _equal(left: Any, right: Any) -> bool:
     if isinstance(left, bool) or isinstance(right, bool):
         return left is right
     if isinstance(left, (int, float)) and isinstance(right, (int, float)):
-        return math.isclose(float(left), float(right), rel_tol=1e-9, abs_tol=1e-12)
+        try:
+            return (math.isfinite(left) and math.isfinite(right)
+                    and math.isclose(left, right, rel_tol=1e-9, abs_tol=1e-12))
+        except OverflowError:
+            return False
     return left == right
 
 
@@ -75,16 +87,12 @@ def validate_model_payload(payload: Any, tool_results: list[dict[str, Any]]) -> 
         "errors": [],
     }
     required_keys = {"status", "answer", "claims", "warnings", "error"}
-    if not isinstance(payload, dict) or set(payload) != required_keys:
-        validation["errors"].append("모델 응답의 최상위 스키마가 올바르지 않습니다.")
-    elif payload["status"] not in {"ok", "needs_clarification", "unsupported", "error"}:
-        validation["errors"].append("모델 응답 status가 허용값이 아닙니다.")
-    elif not isinstance(payload["answer"], str) or not isinstance(payload["claims"], list) or not isinstance(payload["warnings"], list):
-        validation["errors"].append("answer, claims 또는 warnings 자료형이 올바르지 않습니다.")
+    if not isinstance(payload, dict) or set(payload) != required_keys or not _RESPONSE_VALIDATOR.is_valid(payload):
+        validation["errors"].append("모델 응답의 구조화 스키마가 올바르지 않습니다.")
     if validation["errors"]:
         validation["status"] = "failed"
         return validation
-    if payload["status"] == "ok" and not tool_results:
+    if payload["status"] == "ok" and not any(result.get("status") == "ok" for result in tool_results):
         validation["errors"].append("도구 근거 없이 status=ok 응답을 생성할 수 없습니다.")
     observed_claims: dict[tuple[int, str], Any] = {}
     for claim in payload["claims"]:
@@ -106,6 +114,9 @@ def validate_model_payload(payload: Any, tool_results: list[dict[str, Any]]) -> 
         if not _equal(expected, claim["value"]):
             validation["errors"].append(f"도구 결과와 일치하지 않는 claim입니다: tool[{index}].{path}")
             continue
+        if (index, path) in observed_claims:
+            validation["errors"].append(f"중복 claim입니다: tool[{index}].{path}")
+            continue
         observed_claims[(index, path)] = claim["value"]
         validation["checked_claims"] += 1
     required: list[tuple[int, str]] = []
@@ -122,7 +133,7 @@ def validate_model_payload(payload: Any, tool_results: list[dict[str, Any]]) -> 
 
 def build_final_result(
     question: str,
-    payload: dict[str, Any],
+    payload: Any,
     selected_tools: list[str],
     tool_results: list[dict[str, Any]],
     validation: dict[str, Any],
@@ -136,7 +147,8 @@ def build_final_result(
         elif source:
             sources.append(source)
         warnings.extend(result.get("warnings") or [])
-    warnings.extend(payload.get("warnings") or [])
+    if validation["status"] == "passed":
+        warnings.extend(payload["warnings"])
     warnings.append("검증 통과는 구조화 claims에 한정되며 자연어 자유서술 전체의 사실성을 보증하지 않습니다.")
     sources = list(dict.fromkeys(sources))
     warnings = list(dict.fromkeys(warnings))
