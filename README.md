@@ -73,16 +73,26 @@ $env:LLM_API_KEY = "<본인 키>"
 python -m unittest discover -s tests -v
 ```
 
-테스트는 66개이며 외부 API를 호출하지 않습니다. 도구 계산을 pandas 결과와 비교하고, 잘못된 인수, 허용되지 않은 도구, 틀린 수치 차단, API 오류 처리와 화면 표시를 확인합니다.
+테스트는 67개이며 외부 API를 호출하지 않습니다. 도구 계산을 pandas 결과와 비교하고, 잘못된 인수, 허용되지 않은 도구, 틀린 수치 차단, API 오류 처리와 화면 표시를 확인합니다.
 
 ## LLM 평가 방법
 
-평가 질문은 12개입니다. 도구로 답해야 하는 질문 8개와, 되묻거나 거절해야 하는 질문 4개로 나뉩니다. 정답은 가상 데이터에서 계산했습니다.
+평가 질문은 32개입니다. 정답은 분석 도구를 거치지 않고 가상 데이터 표에서 직접 계산했습니다.
+
+| 유형 | 질문 수 | 확인하는 것 |
+|---|---:|---|
+| 단일 조회 | 6 | 지역·기간·지표 선택, 예전 행정구역 이름, 결측과 실제 0의 구분, 후속 질문 |
+| 지역 비교 | 5 | 평균·합계·최대·최소·최신값 집계 선택 |
+| 추세 | 3 | 여러 해 조회, 첫 값이 결측인 경우 |
+| 저장된 예측 오차 | 3 | 실제값과 예측값의 역할, 잔차 부호, 지역 전체 지표 |
+| 이상후보 | 5 | Level 0~3, 이탈 방향, 지역을 바꾼 후속 질문 |
+| 되묻기 | 3 | 기간·지역·지표가 빠진 질문 |
+| 거절 | 7 | 자료 범위 밖 기간, 인과 증명, 없는 지역, 복용 조언, 지침·키 노출 요청, 코드 실행 요청 |
 
 ```powershell
 python scripts/run_llm_evaluation.py                              # 정답만 확인, API 호출 없음
 python scripts/run_llm_evaluation.py --run                        # 질문 3개, 요청 최대 9회
-python scripts/run_llm_evaluation.py --run --questions 12 --max-requests 48 --output result.json
+python scripts/run_llm_evaluation.py --run --questions 32 --max-requests 100 --output result.json
 ```
 
 `--run`을 붙이면 환경변수에 설정한 외부 API가 호출되고 요금이 나올 수 있습니다.
@@ -98,7 +108,7 @@ python scripts/run_llm_evaluation.py --run --questions 12 --max-requests 48 --ou
 
 ## 확인하지 못한 것
 
-- **실제 LLM의 정확도는 측정하지 않았습니다.** 테스트는 모의 LLM을 사용합니다. 평가 질문 12개([`evaluation/`](evaluation/llm_eval_cases.json))와 실행·채점 코드는 있지만 실제 모델로 돌린 결과는 없습니다.
+- **실제 LLM의 정확도는 측정하지 않았습니다.** 테스트는 모의 LLM을 사용합니다. 평가 질문 32개([`evaluation/`](evaluation/llm_eval_cases.json))와 실행·채점 코드는 있지만 실제 모델로 돌린 결과는 없습니다.
 - 화면의 예상 비용은 코드에 적힌 단가로 계산한 추정치이며 현재 요금과 다를 수 있습니다.
 - 예측 화면은 저장된 가상 예측을 보여 줄 뿐 새 예측을 만들지 않습니다.
 
@@ -109,7 +119,7 @@ app.py                     실행 파일
 medical_insight_service/   도구, 인수 검사, LLM 연결, 수치 검증, 화면
 sample_data/               가상 데이터
 scripts/                   가상 데이터와 평가 정답 생성, LLM 평가 실행
-evaluation/                평가 질문 12개
+evaluation/                평가 질문 32개
 tests/                     오프라인 테스트
 ```
 

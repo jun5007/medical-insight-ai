@@ -127,13 +127,14 @@ class ReadinessTest(unittest.TestCase):
         self.assertAlmostEqual(estimate_cost_usd("gpt-5.4-mini", usage), expected)
         self.assertIsNone(estimate_cost_usd("unknown-model", usage))
 
-    def test_08_evaluation_file_has_12_offline_ground_truth_cases(self):
+    def test_08_evaluation_file_has_32_offline_ground_truth_cases(self):
         cases = load_eval_cases()
         report = validate_ground_truth(cases)
-        self.assertEqual(len(cases), 12)
+        self.assertEqual(len(cases), 32)
+        self.assertEqual(len({case["question"] for case in cases}), 32)
         self.assertEqual(report["status"], "passed", report["errors"])
-        self.assertEqual(report["tool_case_count"], 8)
-        self.assertEqual(report["non_tool_case_count"], 4)
+        self.assertEqual(report["tool_case_count"], 22)
+        self.assertEqual(report["non_tool_case_count"], 10)
 
     def test_09_followup_case_retains_prior_context(self):
         case = next(item for item in load_eval_cases() if item["id"] == "Q08_CONTEXT_FOLLOWUP")

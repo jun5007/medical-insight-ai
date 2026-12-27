@@ -18,13 +18,14 @@ from statistics import mean, median
 from typing import Any
 
 from .dispatcher import ToolDispatcher, validate_arguments
+from .tools import REGION_ALIASES
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CASES_PATH = PROJECT_ROOT / "evaluation/llm_eval_cases.json"
 RECOMMENDED_INITIAL_QUESTIONS = 3
 RECOMMENDED_INITIAL_REQUESTS = 9
-FULL_EVALUATION_QUESTIONS = 12
+FULL_EVALUATION_QUESTIONS = 32
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,7 @@ def load_eval_cases(path: Path = DEFAULT_CASES_PATH) -> list[dict[str, Any]]:
     payload = json.loads(path.read_text(encoding="utf-8"))
     cases = payload.get("cases")
     if not isinstance(cases, list) or len(cases) != FULL_EVALUATION_QUESTIONS:
-        raise ValueError("평가 정답 파일에는 정확히 12개 case가 필요합니다.")
+        raise ValueError(f"평가 정답 파일에는 정확히 {FULL_EVALUATION_QUESTIONS}개 case가 필요합니다.")
     identifiers = [case.get("id") for case in cases]
     if len(set(identifiers)) != len(identifiers):
         raise ValueError("평가 case id는 고유해야 합니다.")
@@ -97,6 +98,20 @@ def validate_ground_truth(cases: list[dict[str, Any]] | None = None) -> dict[str
         "non_tool_case_count": len(cases) - tool_cases,
         "errors": errors,
     }
+
+
+def _same_arguments(left: Any, right: Any) -> bool:
+    """지역 표기만 다른 인수(서울, 서울특별시)는 같은 것으로 본다. 비교 지역의 순서도 보지 않는다."""
+    def canonical(arguments: Any) -> Any:
+        if not isinstance(arguments, dict):
+            return arguments
+        cleaned = dict(arguments)
+        if isinstance(cleaned.get("region"), str):
+            cleaned["region"] = REGION_ALIASES.get(cleaned["region"], cleaned["region"])
+        if isinstance(cleaned.get("regions"), list):
+            cleaned["regions"] = sorted(REGION_ALIASES.get(item, item) for item in cleaned["regions"])
+        return cleaned
+    return canonical(left) == canonical(right)
 
 
 def _rate(successes: int, total: int) -> float | None:
@@ -237,7 +252,7 @@ def score_evaluation(cases: list[dict[str, Any]], records: list[dict[str, Any]])
             numeric_total += 1
             if selected == [expected_tool] and verified_tool_result:
                 tool_selection_ok += 1
-            if record.get("tool_arguments") == case.get("expected_arguments") and verified_tool_result:
+            if _same_arguments(record.get("tool_arguments"), case.get("expected_arguments")) and verified_tool_result:
                 tool_argument_ok += 1
             if record.get("numeric_match") is True and result.get("validation", {}).get("status") == "passed":
                 numeric_ok += 1

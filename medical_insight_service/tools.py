@@ -228,7 +228,7 @@ def compare_regions(regions: list[str], start_year: int, end_year: int, metric: 
         return _error(result, "ROW_COUNT_MISMATCH", f"{expected}행을 예상했으나 {len(selected)}행입니다.")
     summaries = [{"region": region, "operation": operation, "value": _aggregate(group[name], operation),
                   "observations": int(group[name].notna().sum())}
-                 for region, group in selected.sort_values("year_month").groupby("region", sort=False)]
+                 for region, group in selected.sort_values("year_month", kind="stable").groupby("region", sort=False)]
     result.update(metric=name, unit=METRICS[name]["unit"], data={"summary": summaries,
                   "monthly": _records(selected.sort_values(["region", "year_month"]), ["region", "year_month", name])},
                   source_file=str(PANEL_PATH.relative_to(PROJECT_ROOT)).replace("\\", "/"), row_count=len(selected),
