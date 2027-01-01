@@ -28,3 +28,6 @@ I developed this individual project using Codex; Claude assisted synthetic data 
 
 ## Further details
 The original README remains the canonical full documentation; this concise English companion preserves the verified scope and limitations. [Portfolio](https://jun5007.github.io/) · [GitHub profile](https://github.com/jun5007)
+
+### Additional evaluation diagnostic (2027-01-01)
+The existing automated answer-accuracy proxy may score correctly grounded tool results even when the prose omits the requested values. A scripted provider returned generic prose and scored 32/32 on the proxy but mentioned 0/62 expected numeric data values. The new `numeric_mention_coverage` reports signed numeric mention coverage separately, not semantic correctness. All 32 stored ground-truth cases and six new regression tests were checked locally. No real LLM was invoked.
