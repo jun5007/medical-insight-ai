@@ -156,3 +156,7 @@ Open http://localhost:8501. The CI checks the dependency installation, non-root 
 The response validator rejects invalid schema, malformed warnings/errors, non-standard JSON constants, duplicate claims and success responses backed only by failed tools. The deterministic tests use mock responses, not external APIs. Natural-language answer accuracy remains unmeasured.
 
 잘못된 스키마·경고·오류 형식, 비표준 JSON 상수, 중복 claim, 성공한 도구 근거 없는 성공 응답을 차단합니다. 모의 응답 검증이며 실제 LLM 답변 정확도 측정은 아닙니다.
+
+## 자연어 평가 보강 (2027-01-01)
+기존 자동 답변 정확도는 도구 결과와 일부 소수 표현을 점검하는 **대리 지표**이다. 모의 제공자가 올바른 도구를 호출하고 정답 수치를 claims에 넣되 본문은 "검증된 답변입니다."만 반환해도 32/32를 맞은 것으로 집계할 수 있었다. 별도 `numeric_mention_coverage`를 추가해 기대 데이터 수치 중 본문에 표현된 비율을 기록한다. 정수·천 단위 구분·부호·반올림을 검사하며 날짜 표현과 운영용 행 수는 제외한다. 동일 모의 실행에서 기존 대리 지표 100%, 본문 수치 포함률 0/62(0%)였다. 자료 정답 검증 32/32 및 신규 테스트 6/6을 로컬에서 확인했다.
+수치가 쓰였다는 사실은 단위·지역·수치 연결이나 의미가 옳다는 뜻이 아니다. 기존 지표 정의는 그대로 유지하며 **실제 LLM은 호출하지 않았고 답변 정확도는 미측정**이다. `python -m unittest discover -s tests -p test_numeric_mentions.py -v`로 재현한다.

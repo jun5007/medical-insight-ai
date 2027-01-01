@@ -139,6 +139,45 @@ def text_numbers_supported(answer: str, tool_results: list[dict[str, Any]]) -> b
     return True
 
 
+# Numerical mention coverage is deliberately separate from the historical answer proxy.
+# A matching token is not evidence of the correct label, unit, region or meaning.
+_MENTION = re.compile(r"(?<![\d.,+−-])[-+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?!\d|[,.]\d)")
+
+
+def expected_numeric_mentions(case: dict[str, Any], answer: str) -> dict[str, Any]:
+    """Check whether expected data values actually appear in visible answer text.
+
+    Signed values are not converted to absolute magnitudes. Operational counts
+    (row_count and metric sample size n) are not mandatory prose. Integer
+    tokens match exactly; decimals may be rounded to their displayed precision.
+    This is a coverage diagnostic, not semantic factuality or a clinical score.
+    """
+    expected = {path: float(value) for path, value in case.get("expected_facts", {}).items()
+                if path.startswith("data.") and not path.endswith(".n")
+                and isinstance(value, (int, float)) and not isinstance(value, bool)
+                and math.isfinite(value)}
+    # Remove date spans: a year/month must not satisfy a numeric result.
+    normalized = re.sub(r"(?<!\d)20\d{2}\s*(?:[-./년]\s*\d{1,2}(?:월)?|년)", " ", answer)
+    tokens = [m.group().replace(",", "").replace("−", "-") for m in _MENTION.finditer(normalized)]
+    def present(value: float) -> bool:
+        for token in tokens:
+            candidate = float(token)
+            if "." not in token:
+                if candidate == value:
+                    return True
+                continue
+            # Prevent sign reversals even for small rounded values.
+            if value and (candidate < 0) != (value < 0):
+                continue
+            half = 0.5 * 10 ** -len(token.split(".")[1])
+            if abs(candidate - value) <= half + 1e-12:
+                return True
+        return False
+    missing = [path for path, value in expected.items() if not present(value)]
+    return {"expected_count": len(expected), "mentioned_count": len(expected) - len(missing),
+            "missing_paths": missing}
+
+
 def facts_match(case: dict[str, Any], tool_results: list[dict[str, Any]]) -> bool:
     """기대한 도구의 결과에 정답 수치가 모두 들어 있는지 본다."""
     for result in tool_results:
@@ -208,6 +247,7 @@ def run_cases(agent: Any, cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "tool_arguments": arguments,
                 "structured_output_valid": result["validation"]["status"] != "not_run",
                 "numeric_match": bool(case.get("expected_tool")) and facts_match(case, result["verified_data"]),
+                "numeric_mention_coverage": expected_numeric_mentions(case, result.get("answer") or ""),
                 "latency_ms": result["runtime"]["latency_ms"],
                 "usage": result["runtime"]["usage"],
                 "estimated_cost_usd": result["runtime"]["estimated_cost_usd"],
@@ -241,6 +281,7 @@ def score_evaluation(cases: list[dict[str, Any]], records: list[dict[str, Any]])
         record_by_id[case_id] = record
     tool_selection_ok = tool_argument_ok = numeric_ok = 0
     tool_total = numeric_total = 0
+    mention_expected = mention_found = mention_cases = 0
     structured_ok = verified_ok = 0
     unsupported_ok = ambiguous_ok = 0
     unsupported_total = ambiguous_total = 0
@@ -273,6 +314,10 @@ def score_evaluation(cases: list[dict[str, Any]], records: list[dict[str, Any]])
         elif not selected:
             tool_selection_ok += 1
 
+        if (coverage := record.get("numeric_mention_coverage")) is not None:
+            mention_cases += 1
+            mention_expected += coverage["expected_count"]
+            mention_found += coverage["mentioned_count"]
         if record.get("structured_output_valid") is True:
             structured_ok += 1
         if result.get("status") == "ok" and result.get("validation", {}).get("status") == "passed":
@@ -317,6 +362,9 @@ def score_evaluation(cases: list[dict[str, Any]], records: list[dict[str, Any]])
         "ambiguity_clarification_accuracy": _rate(ambiguous_ok, ambiguous_total),
         "structured_output_validity_rate": _rate(structured_ok, total),
         "numeric_accuracy": _rate(numeric_ok, numeric_total),
+        "numeric_mention_coverage": _rate(mention_found, mention_expected),
+        "numeric_mention_expected_count": mention_expected,
+        "numeric_mention_evaluated_cases": mention_cases,
         "wrong_number_block_rate": _rate(injected_blocked, injected_total),
         "verified_answer_rate": _rate(verified_ok, total),
         "mean_latency_ms": mean(latencies) if latencies else None,
