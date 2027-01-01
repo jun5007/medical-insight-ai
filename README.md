@@ -1,3 +1,5 @@
+**한국어 / Original** · [English overview](README_EN.md)
+
 # Medical Insight AI
 
 **Tool-calling LLM demo that checks its own numbers** · 개인 프로젝트
